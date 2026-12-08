@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kinet2d — руководство по движку</title>
+<style>
+  :root { color-scheme: light; --ink: #172833; --quiet: #47606b; --link: #095e65; --line: #cdd9db; --code: #eff4f4; }
+  * { box-sizing: border-box }
+  body { margin: 0; color: var(--ink); background: #fff; font: 16px/1.65 "Inter", "Segoe UI", Arial, sans-serif }
+  header, .layout { max-width: 76rem; margin: auto; padding: 0 clamp(1.1rem, 4vw, 3.6rem) }
+  header { padding-top: 2.4rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line) }
+  header h1 { font-size: 2.75rem; line-height: 1.1; letter-spacing: -.05em; margin: 0 0 .4rem }
+  header p { margin: 0; color: var(--quiet); font-size: 1.1rem }
+  .layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: clamp(2rem, 5vw, 5rem); padding-top: 2.2rem; padding-bottom: 4rem }
+  nav { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow: auto; border-left: 2px solid var(--line); padding-left: 1rem; font-size: .925rem }
+  nav p { margin: 0 0 .5rem; font-weight: 700 }
+  nav ul { list-style: none; margin: 0; padding: 0 }
+  nav li + li { margin-top: .35rem }
+  nav a { text-decoration: none }
+  a { color: var(--link); text-underline-offset: .18em }
+  a:hover, a:focus-visible { text-decoration: underline }
+  main { min-width: 0 }
+  main > :first-child { margin-top: 0 }
+  h2 { font-size: 1.55rem; line-height: 1.25; letter-spacing: -.025em; margin: 2.6rem 0 .8rem; scroll-margin-top: 1rem }
+  p, ol { margin: .75rem 0 }
+  code { font: .9em/1.5 "IBM Plex Mono", Consolas, monospace; background: var(--code); border-radius: .2em; padding: .08em .23em; overflow-wrap: anywhere }
+  pre { background: var(--code); border-left: .2rem solid #48848a; padding: .9rem 1rem; overflow-x: auto; line-height: 1.5; border-radius: .2rem }
+  pre code { padding: 0; background: transparent; overflow-wrap: normal }
+  table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1.25rem 0; font-size: .94rem; font-variant-numeric: tabular-nums }
+  th, td { padding: .55rem .7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+  th { background: #edf4f3; font-weight: 650 }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem } nav { position: static; max-height: none } }
+  @media print { .layout { display: block } nav { display: none } header { padding-top: 0 } h2 { break-after: avoid } table { display: table } a { color: inherit } }
+</style>
+</head>
+<body>
+<header><h1>kinet2d</h1><p>Руководство по встраиванию и устройству движка</p></header>
+<div class="layout">
+<nav aria-label="Содержание"><p>Содержание</p><ul>
+<li><a href="#подключение-к-игре"
+id="toc-подключение-к-игре">Подключение к игре</a></li>
+<li><a href="#первый-игровой-шаг" id="toc-первый-игровой-шаг">Первый
+игровой шаг</a></li>
+<li><a href="#пример-игры-и-проверка"
+id="toc-пример-игры-и-проверка">Пример игры и проверка</a></li>
+<li><a href="#координаты-и-время" id="toc-координаты-и-время">Координаты
+и время</a></li>
+<li><a href="#хранилище-и-идентификаторы"
+id="toc-хранилище-и-идентификаторы">Хранилище и идентификаторы</a></li>
+<li><a href="#бюджет-памяти" id="toc-бюджет-памяти">Бюджет
+памяти</a></li>
+<li><a href="#поиск-и-обработка-столкновений"
+id="toc-поиск-и-обработка-столкновений">Поиск и обработка
+столкновений</a></li>
+<li><a href="#стоимость-операций" id="toc-стоимость-операций">Стоимость
+операций</a></li>
+<li><a href="#воспроизводимые-замеры"
+id="toc-воспроизводимые-замеры">Воспроизводимые замеры</a></li>
+<li><a href="#карта-api" id="toc-карта-api">Карта API</a></li>
+</ul></nav>
+<main><p><code>kinet2d</code> — встраиваемая библиотека на Rust для
+2D-игр с фиксированным шагом. Она хранит сущности и их игровые данные,
+перемещает тела и находит пересечения прямоугольников AABB. Игра
+управляет вводом, временем кадра и реакцией на контакт. Модуль работает
+без GUI, потоков и внешних зависимостей.</p>
+<h2 id="подключение-к-игре">Подключение к игре</h2>
+<p>Понадобятся Rust 1.85 или новее и Cargo. Распакуйте архив и поместите
+каталог <code>kinet2d/</code> рядом с каталогом своей игры. Добавьте
+зависимость в <code>Cargo.toml</code> игры.</p>
+<pre class="toml"><code>[dependencies]
+kinet2d = { path = &quot;../kinet2d&quot; }</code></pre>
+<p>Библиотека использует <code>core</code> и <code>alloc</code>. В
+обычной игре на <code>std</code> уже есть аллокатор. При интеграции в
+<code>no_std</code> его предоставляет приложение.</p>
+<h2 id="первый-игровой-шаг">Первый игровой шаг</h2>
+<p>В этом примере игрок проходит одну единицу за два тика. Его здоровье
+хранится вместе с сущностью как <code>u16</code>. Лимит коллайдеров
+равен нулю, поэтому мир выделяет память только под сущности и их
+данные.</p>
+<pre class="rust"><code>use core::time::Duration;
+use kinet2d::{Error, FixedClock, Vec2, World};
+
+fn main() -&gt; Result&lt;(), Error&gt; {
+    let mut world = World::with_capacity(256, 0)?;
+    let player = world.spawn(Vec2::ZERO, Vec2::from_raw(128, 0), 100_u16)?;
+    let mut clock = FixedClock::new(Duration::from_millis(10), 4)?;
+
+    let frame = clock.advance(Duration::from_millis(25));
+    for _ in 0..frame.ticks {
+        world.step();
+    }
+
+    let body = world.body(player).unwrap();
+    assert_eq!(body.position.to_units(), (1.0, 0.0));
+    assert_eq!(frame.remainder, Duration::from_millis(5));
+    Ok(())
+}</code></pre>
+<h2 id="пример-игры-и-проверка">Пример игры и проверка</h2>
+<p>Запустите из каталога <code>kinet2d/</code>. Консольный пример
+воспроизводит восемь кадров разной длины. Игрок подбирает монету и
+упирается в стену. Обработчик контакта возвращает его к границе стены и
+обнуляет скорость.</p>
+<pre class="sh"><code>cargo run --offline --example collect</code></pre>
+<p>Ожидаемый вывод —
+<code>Тиков 20, счёт 1, позиция игрока (6.0, 0.0)</code>. В примере
+видны фильтры слоёв, обработка контакта и безопасное удаление сущности
+после обхода. <a href="examples/collect.rs">Исходный код примера</a></p>
+<pre class="sh"><code>cargo test --offline
+cargo bench --offline --bench scenes
+cargo doc --offline --no-deps --open</code></pre>
+<p>Первая команда проверяет механику и пример из Rustdoc. Вторая
+измеряет время, память и число вызовов аллокатора. Третья открывает
+справочник публичного API. Устройство хранилища, ограничения физики и
+результаты замеров собраны в отдельном руководстве. <a
+href="#координаты-и-время">Архитектура и производительность</a></p>
+<h2 id="координаты-и-время">Координаты и время</h2>
+<p>Позиция описывает центр тела. <code>Vec2</code> хранит два значения
+<code>i32</code>. Единица мира состоит из 256 субпикселей.
+<code>Vec2::from_units(3, -1)</code> задаёт целые единицы,
+<code>Vec2::from_raw(128, -64)</code> задаёт 0,5 единицы по X и −0,25 по
+Y. Вызов <code>to_units()</code> возвращает пару <code>f64</code> для
+внешнего кода.</p>
+<p>Скорость задаётся <strong>за один тик</strong>. При шаге 10 мс
+скорость <code>Vec2::from_raw(128, 0)</code> соответствует 50 единицам в
+секунду. Для перевода из единиц в секунду умножьте скорость на
+длительность тика в секундах и на 256, затем округлите до целого.
+Минимальное ненулевое смещение за тик равно одному субпикселю. При
+выходе за диапазон компонента позиции останавливается на границе
+<code>i32</code>. Скорость сохраняется, поэтому движение внутрь
+диапазона возможно сразу после смены знака.</p>
+<p>Внешний цикл передаёт длительность кадра в
+<code>FixedClock::advance</code>. Результат содержит число шагов
+<code>ticks</code>, время пропущенных целых шагов <code>dropped</code> и
+остаток <code>remainder</code>. Например, при шаге 10 мс, лимите 3 и
+пустом аккумуляторе кадр в 95 мс даст 3 шага, 60 мс пропуска и остаток 5
+мс. Следующий кадр в 5 мс даст ещё один шаг. Часы ведут расчёт целыми
+наносекундами.</p>
+<p>Внутри каждого тика удобно придерживаться такого порядка.</p>
+<ol type="1">
+<li>Применить команды игрока и игровые системы через
+<code>body_mut</code> или <code>bodies_mut</code>.</li>
+<li>Вызвать <code>world.step()</code> для движения всех тел.</li>
+<li>Вызвать <code>world.visit_contacts(...)</code> для поиска
+пересечений в текущих позициях.</li>
+<li>Применить реакции игры, например убрать монету, исправить позицию
+или изменить скорость.</li>
+</ol>
+<p>Обработчик получает <code>Contact</code> и ссылки на игровые данные
+двух участников. Удаления, создание сущностей и коррекции позиции
+выполняются после обхода. Для одного подбора достаточно локального
+<code>Option&lt;Entity&gt;</code>. Если игре нужен журнал многих
+контактов, она задаёт его размер и срок жизни. При нескольких тиках за
+кадр обрабатывайте контакты на каждом тике.</p>
+<p>После последнего тика приложение может прочитать
+<code>world.bodies()</code> и передать позиции своему рендереру или
+сетевому клиенту. Для интерполяции между снимками оно сохраняет
+предыдущие позиции и использует долю
+<code>remainder / tick_duration</code>.</p>
+<h2 id="хранилище-и-идентификаторы">Хранилище и идентификаторы</h2>
+<p><code>World&lt;T&gt;</code> держит позиции, скорости и данные
+<code>T</code> в отдельных плотных массивах одинаковой длины. Цикл
+движения последовательно читает скорости и обновляет позиции. Размер
+<code>T</code> и количество коллайдеров не увеличивают объём данных,
+читаемых этим циклом. В <code>T</code> удобно положить перечисление
+видов объектов, короткое игровое состояние или индекс ресурса. Один
+экземпляр <code>T</code> приходится на каждую живую сущность, а резерв
+рассчитывается на весь заданный лимит.</p>
+<p><code>Entity</code> состоит из номера слота и поколения. В слоте
+хранится текущий плотный индекс. Удаление заполняет освободившуюся
+строку последним телом (<code>swap_remove</code>) и обновляет обратную
+ссылку. Поэтому можно удалять и добавлять объекты за O(1), а сохранённые
+ID остальных сущностей остаются действительными. Порядок обхода
+<code>bodies()</code> может измениться. ID относится к выдавшему его
+миру. Для сохранения игры или переноса объекта между мирами задайте
+собственный постоянный ключ в <code>T</code>.</p>
+<p>Освободившиеся слоты образуют список внутри существующей таблицы. При
+повторном использовании слота новый объект получает другое поколение.
+Обращение по старому ID вернёт <code>None</code> или
+<code>Error::UnknownEntity</code> в зависимости от метода. По исчерпании
+32-битного поколения слот выводится из обращения, поэтому счётчик
+поколения не заворачивается.</p>
+<h2 id="бюджет-памяти">Бюджет памяти</h2>
+<p><code>World::with_capacity(E, C)</code> один раз резервирует место
+для <code>E</code> сущностей и <code>C</code> коллайдеров, включая
+рабочий массив для сортировки. Допустимы значения от нуля при
+<code>C ≤ E ≤ u32::MAX</code>. Лимит достигнут — <code>spawn</code>
+вернёт <code>Error::EntityLimit</code>, а добавление коллайдера —
+<code>Error::ColliderLimit</code>. Замена уже установленного коллайдера
+возможна при полном резерве. Ошибка резервирования возвращается из
+конструктора как <code>Error::Allocation</code>.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Массив</th>
+<th style="text-align: right;">Байт на элемент на x86-64</th>
+<th style="text-align: right;">Ёмкость</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Позиция и скорость, два массива <code>Vec2</code></td>
+<td style="text-align: right;">8 + 8</td>
+<td style="text-align: right;">E</td>
+</tr>
+<tr class="even">
+<td>Обратная ссылка из плотной строки в слот</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">E</td>
+</tr>
+<tr class="odd">
+<td>Слот с поколением и двумя индексами</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">E</td>
+</tr>
+<tr class="even">
+<td>Данные игры</td>
+<td style="text-align: right;"><code>size_of::&lt;T&gt;()</code></td>
+<td style="text-align: right;">E</td>
+</tr>
+<tr class="odd">
+<td>Прикреплённый коллайдер с индексом тела</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">C</td>
+</tr>
+<tr class="even">
+<td>Начало проекции и индекс для сортировки, с выравниванием</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">C</td>
+</tr>
+</tbody>
+</table>
+<p>На измеренной платформе резерв массивов равен <strong>E × (32 +
+размер T) + 36 × C</strong> байт. Например, для 10 000 сущностей с
+<code>T = ()</code> и 2 000 коллайдеров это 392 000 байт. Вызов
+<code>world.reserved_bytes()</code> использует фактические ёмкости и
+размеры типов для текущей сборки. Значение исключает заголовки
+аллокатора, значение <code>World</code> на стеке и память внутри
+пользовательских <code>String</code>, <code>Vec</code> и других
+контейнеров.</p>
+<p>Ядро выполняет создание и удаление сущностей, прикрепление
+коллайдеров, движение и поиск контактов в пределах зарезервированной
+памяти. Удаление освобождает место для повторного использования.
+Зарезервированные буферы возвращаются аллокатору при уничтожении мира.
+Код игровых систем, обработчик контактов и пользовательский тип
+<code>T</code> управляют собственными выделениями.</p>
+<h2 id="поиск-и-обработка-столкновений">Поиск и обработка
+столкновений</h2>
+<p>Сущность может иметь один прямоугольный коллайдер со сторонами вдоль
+осей (AABB). Его центр совпадает с позицией тела.
+<code>Collider::new(Vec2::from_units(2, 1))</code> задаёт прямоугольник
+размером 4 × 2 единицы. Обе компоненты полуразмера должны быть
+положительными.</p>
+<p>Поиск использует sweep and prune. Сначала ядро выбирает ось с большим
+разбросом центров, затем сортирует начала проекций в заранее
+зарезервированном массиве. Для каждого прямоугольника оно просматривает
+следующие элементы до конца его проекции. Внутри этого диапазона
+проверяются слои и точное пересечение. Границы и глубина рассчитываются
+с расширением арифметики до 64 бит. Это сохраняет точность у крайних
+значений координат.</p>
+<p>У <code>Filter</code> два 32-битных поля. <code>group</code> задаёт
+принадлежность к слоям, <code>mask</code> задаёт допустимых соседей.
+Пара проходит, когда одновременно выполнены
+<code>a.group &amp; b.mask != 0</code> и
+<code>b.group &amp; a.mask != 0</code>. Например, игрок с
+<code>group = 1, mask = 2</code> замечает монеты с
+<code>group = 2, mask = 1</code>. Две такие монеты игнорируют друг
+друга.</p>
+<p>Контакт возникает при положительном перекрытии по обеим осям. Касание
+ребром или углом даёт ноль контактов. За проход каждая подходящая пара
+приходит один раз. В <code>a</code> будет меньший номер слота.
+<code>normal</code> показывает, куда сместить <code>b</code>, а
+<code>depth</code> содержит минимальное смещение в субпикселях до
+касания. При равной глубине выбирается ось X, при совпадении центров на
+выбранной оси — положительное направление.</p>
+<p>Для контакта со стеной
+<code>hit.separated_position(player, old_position)</code> вычисляет
+новую позицию игрока, считая стену неподвижной. Это локальная коррекция
+для одной пары из текущего снимка. Реакцию по скорости, отскок и
+взаимодействие нескольких тел задаёт игра. Для датчика или монеты
+достаточно обработать сам факт пересечения. Метод
+<code>visit_contacts</code> заново вычисляет контакты при каждом
+вызове.</p>
+<p>Проверка дискретна. Быстрое тело может за один тик пройти сквозь
+тонкое препятствие. Для такой механики нужны более мелкий шаг с
+пересчётом скорости или проверка пересечения вдоль траектории на стороне
+игры. Геометрия ядра рассчитана на прямоугольники без вращения.</p>
+<h2 id="стоимость-операций">Стоимость операций</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Операция</th>
+<th style="text-align: right;">Время</th>
+<th>Примечание</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>spawn</code>, <code>despawn</code>, <code>body</code>,
+<code>body_mut</code></td>
+<td style="text-align: right;">O(1)</td>
+<td>Перемещение и уничтожение пользовательского <code>T</code> зависят
+от типа</td>
+</tr>
+<tr class="even">
+<td>Установка, замена, снятие коллайдера</td>
+<td style="text-align: right;">O(1)</td>
+<td>Одна запись в плотном массиве</td>
+</tr>
+<tr class="odd">
+<td><code>step</code></td>
+<td style="text-align: right;">O(N)</td>
+<td>N живых сущностей</td>
+</tr>
+<tr class="even">
+<td><code>visit_contacts</code></td>
+<td style="text-align: right;">O(M log M + K)</td>
+<td>M активных коллайдеров, K пар с перекрытием проекций</td>
+</tr>
+</tbody>
+</table>
+<p>Список пар передаётся потоком, поэтому память ядра для поиска
+пропорциональна резерву коллайдеров. При общем скоплении K достигает M ×
+(M − 1) / 2. <code>ContactStats::candidates</code> и
+<code>contacts</code> позволяют увидеть это на своей сцене. Первый
+счётчик учитывает пары до фильтрации, второй — фактические вызовы
+обработчика.</p>
+<h2 id="воспроизводимые-замеры">Воспроизводимые замеры</h2>
+<p>Из каталога библиотеки выполните
+<code>cargo bench --offline --bench scenes</code>. Стенд использует одну
+нить и профиль Cargo <code>bench</code> с оптимизациями. После 12
+прогревочных тиков берётся медиана девяти серий. В каждой серии
+выполняется 500, 12 и 24 тика соответственно. Измеряется среднее время
+тика в серии. Создание мира и печать результатов находятся вне замера
+времени.</p>
+<p>Один запуск на Linux x86-64, Intel Xeon Platinum 8573C (виртуальная
+машина), Rust 1.85.1. Тип данных игры — <code>()</code>. Оба сценария с
+коллайдерами включают движение и полный поиск контактов.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Сцена</th>
+<th style="text-align: right;">Сущности / коллайдеры</th>
+<th style="text-align: right;">Время на тик</th>
+<th style="text-align: right;">Резерв массивов</th>
+<th style="text-align: right;">Кандидаты / контакты за тик</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Движение</td>
+<td style="text-align: right;">10 000 / 0</td>
+<td style="text-align: right;">5,15 мкс</td>
+<td style="text-align: right;">320 000 Б</td>
+<td style="text-align: right;">0 / 0</td>
+</tr>
+<tr class="even">
+<td>Сетка 64 × 64</td>
+<td style="text-align: right;">4 096 / 4 096</td>
+<td style="text-align: right;">419,56 мкс</td>
+<td style="text-align: right;">278 528 Б</td>
+<td style="text-align: right;">129 024 / 0</td>
+</tr>
+<tr class="odd">
+<td>Все центры совпадают</td>
+<td style="text-align: right;">256 / 256</td>
+<td style="text-align: right;">193,95 мкс</td>
+<td style="text-align: right;">17 408 Б</td>
+<td style="text-align: right;">32 640 / 32 640</td>
+</tr>
+</tbody>
+</table>
+<p>В сетке расстояние между центрами равно 4 единицам, полуразмер равен
+1. Из 8 386 560 возможных пар в проверку попали 129 024. В сцене со
+всеми центрами в одной точке обработчик посетил все пары. Эти два случая
+показывают, как распределение объектов влияет на стоимость поиска.</p>
+<p>Глобальный счётчик в стенде перехватывает вызовы выделения и
+переразмеривания памяти. Во время замеров всех трёх сцен он
+зарегистрировал <strong>0</strong> вызовов. Отдельная проверка также
+дала <strong>0</strong> на четырёх циклах заполнения и очистки мира,
+включая первый поиск контактов после создания. Размер сцены и
+распределение объектов можно менять непосредственно в стенде. <a
+href="benches/scenes.rs">Исходный код замера</a></p>
+<h2 id="карта-api">Карта API</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Задача</th>
+<th>Точка входа</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Резерв и расход памяти</td>
+<td><code>World::with_capacity</code>, <code>reserved_bytes</code>,
+<code>len</code>, <code>collider_count</code></td>
+</tr>
+<tr class="even">
+<td>Жизненный цикл сущности</td>
+<td><code>spawn</code>, <code>despawn</code>, <code>Entity::slot</code>,
+<code>Entity::generation</code></td>
+</tr>
+<tr class="odd">
+<td>Игровые системы</td>
+<td><code>body</code>, <code>body_mut</code>, <code>bodies</code>,
+<code>bodies_mut</code></td>
+</tr>
+<tr class="even">
+<td>Время и движение</td>
+<td><code>FixedClock::new</code>, <code>advance</code>,
+<code>World::step</code></td>
+</tr>
+<tr class="odd">
+<td>Геометрия и реакция</td>
+<td><code>Collider::new</code>, <code>with_filter</code>,
+<code>set_collider</code>, <code>collider</code>,
+<code>remove_collider</code>, <code>visit_contacts</code>,
+<code>Contact::separated_position</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>cargo doc --offline --no-deps --open</code> собирает локальный
+справочник с сигнатурами и описаниями. Тесты сверяют результат поиска с
+независимым полным перебором на протяжении 80 изменений сцены. Также
+проверяются крайние координаты, учёт времени, маски, перераспределение
+плотных строк и устаревшие идентификаторы.</p></main>
+</div>
+</body>
+</html>
